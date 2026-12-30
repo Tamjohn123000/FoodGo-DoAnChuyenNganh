@@ -1,0 +1,23 @@
+# .NET / Visual Studio
+**/bin/
+**/obj/
+**/.vs/
+**/publish/
+*.user
+*.suo
+appsettings.Development.json
+appsettings.Production.json
+
+# Flutter / Dart / Android
+**/.dart_tool/
+**/.packages
+**/build/
+**/.flutter-plugins
+**/.flutter-plugins-dependencies
+**/android/.gradle/
+*.iml
+
+# System
+.DS_Store
+Thumbs.db
+*.log

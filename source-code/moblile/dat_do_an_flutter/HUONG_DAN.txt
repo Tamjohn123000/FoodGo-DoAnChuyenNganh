@@ -1,0 +1,48 @@
+FOODGO - BAN CAP NHAT GIAO DIEN CHU CUA HANG
+
+Noi dung goi cap nhat:
+1. lib/main.dart
+   - Them man hinh ManHinhChuCuaHang vao dieu huong theo vai tro CHU_CUA_HANG.
+   - Khong thay doi luong dang nhap Firebase/JWT va man hinh KHACH_HANG.
+
+2. lib/screens/man_hinh_chu_cua_hang.dart
+   - Man hinh tong quan Chu cua hang.
+   - Chon cua hang neu tai khoan co nhieu cua hang.
+   - Xem/cap nhat thong tin cua hang.
+   - Them/sua/xoa danh muc.
+   - Them/sua/ngung ban mon an.
+   - Xem chi tiet, xac nhan, chuyen san sang giao va huy don theo trang thai cho phep.
+
+3. lib/services/chu_cua_hang_api_service.dart
+   - Goi cac endpoint /api/chu-cua-hang/... da co trong ChuCuaHangController.cs.
+   - Tu dong gui JWT luu trong flutter_secure_storage (key foodgo_jwt).
+
+CACH AP DUNG
+- Sao luu 3 file hien tai truoc khi ghi de.
+- Giai nen goi nay.
+- Chep cac thu muc lib trong goi vao thu muc:
+  D:\DoAnDatDoAn\dat_do_an_flutter\lib
+  Cho phep ghi de main.dart va them 2 file moi theo dung thu muc.
+
+KIEM THU SAU KHI CHEP
+Mo PowerShell tai:
+D:\DoAnDatDoAn\dat_do_an_flutter
+
+Chay:
+flutter pub get
+flutter analyze
+
+Neu flutter analyze bao No issues found, chay ung dung:
+flutter run
+
+LUU Y BACKEND
+- Backend can chay tai http://localhost:5224.
+- Neu chay app tren dien thoai Android qua USB, mo mot PowerShell rieng va chay:
+  adb reverse tcp:5224 tcp:5224
+- Service hien dang dung http://127.0.0.1:5224 de phu hop voi cau hinh debug qua adb reverse.
+- Khi trien khai that, can doi sang URL HTTPS cua Backend.
+- Cac man hinh Shipper va Quan tri vien van giu trang tam thoi, chua duoc thay doi trong dot cap nhat nay.
+
+GHI CHU
+Goi cap nhat duoc tao tu cac file va controller da duoc cung cap trong cuoc tro chuyen.
+Hay chay flutter analyze tren may phat trien truoc khi su dung; chua co moi truong Flutter/Dart trong phien nay de chay analyzer truc tiep.

@@ -1,0 +1,248 @@
+
+using System.Text;
+using DatDoAnAPI.Data;
+using FirebaseAdmin;
+using Google.Apis.Auth.OAuth2;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.FileProviders;
+using Microsoft.IdentityModel.Tokens;
+using Microsoft.OpenApi.Models;
+
+var builder = WebApplication.CreateBuilder(args);
+
+// ==========================================
+// 1. DATABASE SQL SERVER
+// ==========================================
+
+var connectionString =
+    builder.Configuration.GetConnectionString("DatDoAn");
+
+if (string.IsNullOrWhiteSpace(connectionString))
+{
+    throw new InvalidOperationException(
+        "Chua cau hinh ConnectionStrings:DatDoAn."
+    );
+}
+
+builder.Services.AddDbContext<DatDoAnDbContext>(options =>
+    options.UseSqlServer(connectionString)
+);
+
+// ==========================================
+// 2. JWT AUTHENTICATION
+// ==========================================
+
+var jwtKey = builder.Configuration["Jwt:Key"];
+var jwtIssuer = builder.Configuration["Jwt:Issuer"];
+var jwtAudience = builder.Configuration["Jwt:Audience"];
+
+if (string.IsNullOrWhiteSpace(jwtKey) ||
+    string.IsNullOrWhiteSpace(jwtIssuer) ||
+    string.IsNullOrWhiteSpace(jwtAudience))
+{
+    throw new InvalidOperationException(
+        "Thieu cau hinh JWT trong User Secrets."
+    );
+}
+
+var signingKey = new SymmetricSecurityKey(
+    Encoding.UTF8.GetBytes(jwtKey)
+);
+
+builder.Services
+    .AddAuthentication(options =>
+    {
+        options.DefaultAuthenticateScheme =
+            JwtBearerDefaults.AuthenticationScheme;
+
+        options.DefaultChallengeScheme =
+            JwtBearerDefaults.AuthenticationScheme;
+    })
+    .AddJwtBearer(options =>
+    {
+        options.MapInboundClaims = false;
+
+        options.TokenValidationParameters =
+            new TokenValidationParameters
+            {
+                ValidateIssuer = true,
+                ValidIssuer = jwtIssuer,
+
+                ValidateAudience = true,
+                ValidAudience = jwtAudience,
+
+                ValidateLifetime = true,
+
+                ValidateIssuerSigningKey = true,
+                IssuerSigningKey = signingKey,
+
+                RoleClaimType = "role",
+                NameClaimType = "sub",
+
+                ClockSkew = TimeSpan.FromMinutes(1)
+            };
+    });
+
+builder.Services.AddAuthorization();
+
+// ==========================================
+// 3. FIREBASE ADMIN SDK
+// ==========================================
+
+var firebaseProjectId =
+    builder.Configuration["Firebase:ProjectId"];
+
+var firebaseCredentialPath =
+    builder.Configuration["Firebase:CredentialPath"];
+
+if (string.IsNullOrWhiteSpace(firebaseProjectId) ||
+    string.IsNullOrWhiteSpace(firebaseCredentialPath))
+{
+    throw new InvalidOperationException(
+        "Thieu cau hinh Firebase."
+    );
+}
+
+var credentialFullPath =
+    Path.IsPathRooted(firebaseCredentialPath)
+        ? firebaseCredentialPath
+        : Path.Combine(
+            builder.Environment.ContentRootPath,
+            firebaseCredentialPath
+        );
+
+if (!File.Exists(credentialFullPath))
+{
+    throw new FileNotFoundException(
+        "Khong tim thay Firebase credential file.",
+        credentialFullPath
+    );
+}
+
+FirebaseApp.Create(new AppOptions
+{
+    Credential = GoogleCredential.FromFile(
+        credentialFullPath
+    ),
+    ProjectId = firebaseProjectId
+});
+
+// ==========================================
+// 4. CONTROLLERS
+// ==========================================
+
+builder.Services.AddControllers();
+
+builder.Services.AddEndpointsApiExplorer();
+
+// ==========================================
+// 5. SWAGGER + JWT
+// ==========================================
+
+builder.Services.AddSwaggerGen(options =>
+{
+    options.SwaggerDoc("v1", new OpenApiInfo
+    {
+        Title = "FoodGo API",
+        Version = "v1",
+        Description = "Backend he thong FoodGo"
+    });
+
+    options.AddSecurityDefinition("Bearer",
+        new OpenApiSecurityScheme
+        {
+            Description =
+                "Nhap JWT theo dang: Bearer {token}",
+
+            Name = "Authorization",
+            In = ParameterLocation.Header,
+
+            Type = SecuritySchemeType.Http,
+            Scheme = "bearer",
+            BearerFormat = "JWT"
+        });
+
+    options.AddSecurityRequirement(
+        new OpenApiSecurityRequirement
+        {
+            {
+                new OpenApiSecurityScheme
+                {
+                    Reference = new OpenApiReference
+                    {
+                        Type = ReferenceType.SecurityScheme,
+                        Id = "Bearer"
+                    }
+                },
+                Array.Empty<string>()
+            }
+        });
+});
+
+// ==========================================
+// 6. BUILD APPLICATION
+// ==========================================
+
+var app = builder.Build();
+
+// Swagger
+if (app.Environment.IsDevelopment())
+{
+    app.UseSwagger();
+    app.UseSwaggerUI();
+}
+
+// Chi bat HTTPS redirect trong production.
+// Development tiep tuc dung HTTP port 5224 cho Flutter.
+if (!app.Environment.IsDevelopment())
+{
+    app.UseHttpsRedirection();
+}
+
+// ==========================================
+// 7. PHUC VU ANH MON AN
+// ==========================================
+
+var thuMucAnhMonAn =
+    app.Configuration["LuuTruAnhMonAn:ThuMuc"];
+
+if (string.IsNullOrWhiteSpace(thuMucAnhMonAn))
+{
+    throw new InvalidOperationException(
+        "Chua cau hinh LuuTruAnhMonAn:ThuMuc."
+    );
+}
+
+var duongDanThuMucAnh =
+    Path.GetFullPath(thuMucAnhMonAn);
+
+Directory.CreateDirectory(duongDanThuMucAnh);
+
+app.UseStaticFiles(new StaticFileOptions
+{
+    FileProvider = new PhysicalFileProvider(
+        duongDanThuMucAnh
+    ),
+
+    RequestPath = "/uploads/mon-an"
+});
+
+// ==========================================
+// 8. AUTHENTICATION + AUTHORIZATION
+// ==========================================
+
+app.UseAuthentication();
+app.UseAuthorization();
+
+// ==========================================
+// 9. MAP CONTROLLERS
+// ==========================================
+
+app.MapControllers();
+
+// ==========================================
+// 10. RUN
+// ==========================================
+
+app.Run();

@@ -1,0 +1,286 @@
+﻿========== API UPLOAD ANH ==========
+  // -------------------- MON AN --------------------
+
+  /// Upload ảnh món ăn lên Backend FoodGo bằng multipart/form-data.
+  /// Dùng bytes để tương thích với file_picker trên Android và các nền tảng khác.
+  Future<String> uploadAnhMonAn(
+    int maCuaHang,
+    Uint8List bytes,
+    String tenFile,
+  ) async {
+    if (maCuaHang <= 0) {
+      throw const ChuCuaHangApiException('Mã cửa hàng không hợp lệ.');
+    }
+
+    if (bytes.isEmpty) {
+      throw const ChuCuaHangApiException('File ảnh đang trống.');
+    }
+
+    if (tenFile.trim().isEmpty) {
+      throw const ChuCuaHangApiException('Tên file ảnh không hợp lệ.');
+    }
+
+    final token = await _storage.read(key: 'foodgo_jwt');
+    if (token == null || token.isEmpty) {
+      throw const ChuCuaHangApiException(
+        'Bạn chưa đăng nhập hoặc phiên đăng nhập đã hết hạn.',
+      );
+    }
+
+    final uri = Uri.parse('$_baseUrl/cua-hang/$maCuaHang/mon-an/upload-anh');
+
+    try {
+      final request = http.MultipartRequest('POST', uri)
+        ..headers.addAll({
+          'Accept': 'application/json',
+          'Authorization': 'Bearer $token',
+        })
+        ..files.add(
+          http.MultipartFile.fromBytes('file', bytes, filename: tenFile),
+        );
+
+      final streamedResponse = await request.send().timeout(
+        const Duration(seconds: 60),
+      );
+      final response = await http.Response.fromStream(streamedResponse);
+
+      dynamic decoded;
+      try {
+        decoded = jsonDecode(utf8.decode(response.bodyBytes));
+      } catch (_) {
+        throw ChuCuaHangApiException(
+          'Backend trả về dữ liệu không hợp lệ (HTTP ${response.statusCode}).',
+        );
+      }
+
+      if (decoded is! Map) {
+        throw const ChuCuaHangApiException(
+          'Backend trả về dữ liệu không hợp lệ.',
+        );
+      }
+
+      final payload = Map<String, dynamic>.from(decoded);
+      if (response.statusCode < 200 ||
+          response.statusCode >= 300 ||
+          payload['thanhCong'] != true) {
+        if (response.statusCode == 401) {
+          throw const ChuCuaHangApiException(
+            'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.',
+          );
+        }
+        if (response.statusCode == 403) {
+          throw const ChuCuaHangApiException(
+            'Tài khoản hiện tại không có quyền tải ảnh cho cửa hàng này.',
+          );
+        }
+        throw ChuCuaHangApiException(
+
+========== FORM THEM MON AN ==========
+      thanhCong: 'Đã xóa danh mục.',
+    );
+  }
+
+  Future<void> _moFormMonAn([Map<String, dynamic>? monAn]) async {
+    if (_danhMuc.isEmpty) {
+      _thongBao('Bạn cần tạo danh mục trước.');
+      return;
+    }
+
+    var ten = _chuoi(monAn?['tenMonAn']);
+    var moTa = _chuoi(monAn?['moTa']);
+    var gia = _chuoi(monAn?['gia']);
+    var hinhAnh = _chuoi(monAn?['hinhAnh']);
+
+    int? maDanhMuc = _id(monAn?['maDanhMuc']) ??
+        _id(_danhMuc.first['maDanhMuc']);
+    String trangThai = _chuoi(monAn?['trangThai'], 'DANG_BAN');
+
+    final duLieu = await showDialog<Map<String, dynamic>>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setDialogState) => AlertDialog(
+          title: Text(monAn == null ? 'Thêm món ăn' : 'Cập nhật món ăn'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                DropdownButtonFormField<int>(
+                  value: maDanhMuc,
+                  isExpanded: true,
+                  decoration: const InputDecoration(
+                    labelText: 'Danh mục *',
+                    border: OutlineInputBorder(),
+                  ),
+                  items: _danhMuc.map((item) {
+                    final id = _id(item['maDanhMuc']);
+                    return DropdownMenuItem<int>(
+                      value: id,
+                      child: Text(
+                        _chuoi(item['tenDanhMuc']),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    );
+                  }).where((item) => item.value != null).toList(),
+                  onChanged: (value) {
+                    setDialogState(() => maDanhMuc = value);
+                  },
+                ),
+                const SizedBox(height: 12),
+                _oNhap(ten, 'Tên món ăn *', (v) => ten = v),
+                _oNhap(
+                  moTa,
+                  'Mô tả',
+                  (v) => moTa = v,
+                  maxLines: 3,
+                ),
+                _oNhap(
+                  gia,
+                  'Giá bán (VNĐ) *',
+                  (v) => gia = v,
+                  keyboardType: TextInputType.number,
+                ),
+                _oNhap(hinhAnh, 'Đường dẫn hình ảnh', (v) => hinhAnh = v),
+                DropdownButtonFormField<String>(
+                  value: trangThai,
+                  decoration: const InputDecoration(
+                    labelText: 'Trạng thái',
+                    border: OutlineInputBorder(),
+                  ),
+                  items: const [
+                    DropdownMenuItem(
+                      value: 'DANG_BAN',
+                      child: Text('Đang bán'),
+                    ),
+                    DropdownMenuItem(
+                      value: 'NGUNG_BAN',
+                      child: Text('Ngừng bán'),
+                    ),
+                  ],
+                  onChanged: (value) {
+                    if (value != null) {
+                      setDialogState(() => trangThai = value);
+                    }
+                  },
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Hủy'),
+            ),
+            FilledButton(
+              onPressed: () {
+                final giaTri = num.tryParse(gia.trim());
+                if (maDanhMuc == null ||
+                    ten.trim().isEmpty ||
+                    giaTri == null ||
+                    giaTri <= 0) {
+                  _thongBao('Vui lòng kiểm tra danh mục, tên món và giá bán.');
+                  return;
+                }
+                Navigator.pop(dialogContext, {
+                  'maDanhMuc': maDanhMuc,
+                  'tenMonAn': ten.trim(),
+                  'moTa': moTa.trim().isEmpty ? null : moTa.trim(),
+                  'gia': giaTri,
+                  'hinhAnh': hinhAnh.trim().isEmpty
+                      ? null
+                      : hinhAnh.trim(),
+                  'trangThai': trangThai,
+                });
+              },
+              child: const Text('Lưu món ăn'),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    if (!mounted || duLieu == null) return;
+
+    final id = _id(monAn?['maMonAn']);
+    await _thucHien(
+      () async {
+        if (id == null) {
+          final maCuaHang = _maCuaHang;
+          if (maCuaHang == null) {
+            throw const ChuCuaHangApiException('Chưa chọn cửa hàng.');
+          }
+          await _api.themMonAn(maCuaHang, duLieu);
+        } else {
+          await _api.capNhatMonAn(id, duLieu);
+        }
+      },
+      thanhCong:
+          monAn == null ? 'Đã thêm món ăn.' : 'Đã cập nhật món ăn.',
+    );
+  }
+
+  Future<void> _ngungBanMonAn(int id) async {
+    final dongY = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Ngừng bán món ăn?'),
+        content: const Text(
+          'Món ăn sẽ được chuyển sang trạng thái NGUNG_BAN. Dữ liệu các đơn hàng cũ vẫn được giữ nguyên.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Để sau'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Ngừng bán'),
+          ),
+        ],
+      ),
+    );
+
+    if (!mounted || dongY != true) return;
+
+    await _thucHien(
+      () => _api.ngungBanMonAn(id),
+      thanhCong: 'Đã ngừng bán món ăn.',
+    );
+  }
+
+  Future<void> _moChiTietDonHang(int id) async {
+    try {
+      final don = await _api.chiTietDonHang(id);
+      if (!mounted) return;
+
+      await showDialog<void>(
+        context: context,
+        builder: (dialogContext) {
+          final chiTiet = don['chiTiet'] is List
+              ? (don['chiTiet'] as List)
+                  .whereType<Map>()
+                  .map((item) => Map<String, dynamic>.from(item))
+                  .toList()
+              : <Map<String, dynamic>>[];
+
+          final trangThai = _chuoi(don['trangThai']);
+
+          return AlertDialog(
+            title: Text('Chi tiết đơn #$id'),
+
+========== IMPORT MAN HINH ==========
+import 'package:material_ui/material_ui.dart';
+
+import '../services/chu_cua_hang_api_service.dart';
+
+class ManHinhChuCuaHang extends StatefulWidget {
+  final String tenNguoiDung;
+  final VoidCallback onDangXuat;
+  final bool dangDangXuat;
+
+  const ManHinhChuCuaHang({
+    super.key,
+    required this.tenNguoiDung,
+    required this.onDangXuat,
+    this.dangDangXuat = false,
+  });
+

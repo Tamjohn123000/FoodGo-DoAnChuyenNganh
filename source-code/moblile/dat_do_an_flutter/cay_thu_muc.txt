@@ -1,0 +1,18 @@
+dat_do_an_flutter/
+├── android/
+│   ├── .kotlin/
+│   │   └── sessions/
+│   ├── app/
+│   │   └── src/
+│   └── gradle/
+│       └── wrapper/
+├── assets/
+│   └── images/
+├── lib/
+│   ├── config/
+│   ├── models/
+│   ├── screens/
+│   ├── services/
+│   ├── theme/
+│   └── widgets/
+└── test/

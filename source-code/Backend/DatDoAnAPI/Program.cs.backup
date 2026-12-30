@@ -1,0 +1,22 @@
+
+using Microsoft.AspNetCore.Identity;
+using DatDoAnAPI.Models;
+
+Console.Write("Nhap mat khau moi: ");
+string password = Console.ReadLine() ?? "";
+
+if (string.IsNullOrWhiteSpace(password))
+{
+    Console.WriteLine("Mat khau khong duoc de trong!");
+    return;
+}
+
+var hasher = new PasswordHasher<NguoiDung>();
+
+var user = new NguoiDung();
+
+string hash = hasher.HashPassword(user, password);
+
+Console.WriteLine();
+Console.WriteLine("TAO HASH THANH CONG!");
+Console.WriteLine(hash);

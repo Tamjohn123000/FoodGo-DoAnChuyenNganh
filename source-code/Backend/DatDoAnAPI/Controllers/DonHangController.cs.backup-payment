@@ -1,0 +1,217 @@
+using System.Data;
+using System.Security.Claims;
+using DatDoAnAPI.Data;
+using DatDoAnAPI.Models;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+
+namespace DatDoAnAPI.Controllers;
+
+[ApiController]
+[Authorize(Roles = "KHACH_HANG")]
+[Route("api/don-hang")]
+public sealed class DonHangController : ControllerBase
+{
+    private readonly DatDoAnDbContext _db;
+    public DonHangController(DatDoAnDbContext db) => _db = db;
+
+    private long? KhachHangId()
+    {
+        var value = User.FindFirst("sub")?.Value ?? User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+        return long.TryParse(value, out var id) && id > 0 ? id : null;
+    }
+
+    public sealed class DatHangYeuCau
+    {
+        public long MaGioHang { get; set; }
+        public long MaDiaChi { get; set; }
+        public string? GhiChu { get; set; }
+        public string PhuongThucThanhToan { get; set; } = "COD";
+    }
+
+    // Giai doan 4 chi ho tro COD. Phi giao hang = 0 tam thoi do chua co cong thuc tinh phi.
+    // Chi tinh phi khi da xay dung nghiep vu shipper, khong lay phi tu client.
+    [HttpPost]
+    public async Task<IActionResult> Tao([FromBody] DatHangYeuCau request)
+    {
+        var id = KhachHangId();
+        if (!id.HasValue) return Unauthorized(new { thanhCong = false, thongBao = "JWT không có mã khách hàng." });
+        if (request.MaGioHang <= 0 || request.MaDiaChi <= 0 || request.GhiChu?.Length > 500 ||
+            request.PhuongThucThanhToan != "COD")
+            return BadRequest(new { thanhCong = false, thongBao = "Thông tin đặt hàng không hợp lệ; hiện chỉ hỗ trợ COD." }); var phuongThuc = (request.PhuongThucThanhToan ?? "COD")
+    .Trim()
+    .ToUpperInvariant();
+
+        var cacPhuongThucHopLe = new[]
+        {
+    "COD",
+    "MOMO",
+    "ZALOPAY",
+    "VNPAY"
+};
+
+        if (request.MaGioHang <= 0 ||
+            request.MaDiaChi <= 0 ||
+            request.GhiChu?.Length > 500 ||
+            !cacPhuongThucHopLe.Contains(phuongThuc))
+        {
+            return BadRequest(new
+            {
+                thanhCong = false,
+                thongBao = "Thông tin đặt hàng hoặc phương thức thanh toán không hợp lệ."
+            });
+        }
+        var diaChi = await _db.DiaChis.AsNoTracking().FirstOrDefaultAsync(d =>
+            d.MaDiaChi == request.MaDiaChi && d.MaNguoiDung == id.Value);
+        if (diaChi == null)
+            return BadRequest(new { thanhCong = false, thongBao = "Địa chỉ giao hàng không thuộc tài khoản của bạn." });
+
+        var gio = await _db.GioHangs
+            .Include(g => g.MaCuaHangNavigation)
+            .Include(g => g.ChiTietGioHangs)
+                .ThenInclude(c => c.MaMonAnNavigation)
+                    .ThenInclude(m => m.MaDanhMucNavigation)
+            .FirstOrDefaultAsync(g => g.MaGioHang == request.MaGioHang && g.MaKhachHang == id.Value);
+        if (gio == null || gio.ChiTietGioHangs.Count == 0)
+            return BadRequest(new { thanhCong = false, thongBao = "Giỏ hàng trống hoặc không thuộc tài khoản của bạn." });
+        if (gio.MaCuaHangNavigation.TrangThai != "HOAT_DONG")
+            return Conflict(new { thanhCong = false, thongBao = "Cửa hàng hiện không nhận đơn." });
+
+        foreach (var ct in gio.ChiTietGioHangs)
+        {
+            if (ct.SoLuong is < 1 or > 99 || ct.MaMonAnNavigation.TrangThai != "DANG_BAN" ||
+                ct.MaMonAnNavigation.MaDanhMucNavigation.MaCuaHang != gio.MaCuaHang)
+                return Conflict(new { thanhCong = false, thongBao = "Giỏ hàng có món ngừng bán hoặc không hợp lệ. Vui lòng kiểm tra lại." });
+        }
+
+        var tongTienMon = gio.ChiTietGioHangs.Sum(c => c.MaMonAnNavigation.Gia * c.SoLuong);
+        if (tongTienMon <= 0)
+            return Conflict(new { thanhCong = false, thongBao = "Giá trị giỏ hàng không hợp lệ." });
+
+        const decimal phiGiaoHang = 0m; // Tam thoi: chua tinh phi giao hang.
+        var don = new DonHang
+        {
+            MaKhachHang = id.Value,
+            MaCuaHang = gio.MaCuaHang,
+            MaDiaChi = diaChi.MaDiaChi,
+            TenNguoiNhan = diaChi.TenNguoiNhan,
+            SoDienThoaiNhan = diaChi.SoDienThoaiNhan,
+            DiaChiGiao = diaChi.DiaChiChiTiet,
+            ViDoGiao = diaChi.ViDo, KinhDoGiao = diaChi.KinhDo,
+            NgayDat = DateTime.Now,
+            TongTienMon = tongTienMon,
+            PhiGiaoHang = phiGiaoHang,
+            TrangThai = "CHO_XAC_NHAN",
+            GhiChu = request.GhiChu?.Trim()
+        };
+        foreach (var ct in gio.ChiTietGioHangs)
+        {
+            don.ChiTietDonHangs.Add(new ChiTietDonHang
+            {
+                MaMonAn = ct.MaMonAn,
+                TenMonKhiDat = ct.MaMonAnNavigation.TenMonAn,
+                SoLuong = ct.SoLuong,
+                DonGia = ct.MaMonAnNavigation.Gia,
+                GhiChu = ct.GhiChu
+            });
+        }
+        // Tao ban ghi thanh toan theo phuong thuc khach hang da chon.
+        don.ThanhToan = new ThanhToan
+        {
+            PhuongThuc = phuongThuc,
+
+            SoTien = tongTienMon + phiGiaoHang,
+
+            TrangThai = phuongThuc == "COD"
+                ? "CHO_XU_LY"
+                : "CHO_THANH_TOAN",
+
+            MaGiaoDich = null,
+            NgayThanhToan = null
+        };
+        _db.DonHangs.Add(don);
+        await _db.SaveChangesAsync();
+        _db.ChiTietGioHangs.RemoveRange(gio.ChiTietGioHangs);
+        await _db.SaveChangesAsync();
+        await tx.CommitAsync();
+        return StatusCode(201, new
+        {
+            thanhCong = true,
+
+            thongBao = phuongThuc == "COD"
+        ? "Đặt hàng thành công. Thanh toán khi nhận hàng."
+        : "Đặt hàng thành công. Đơn hàng đang chờ thanh toán.",
+
+            duLieu = new
+            {
+                maDonHang = don.MaDonHang,
+                trangThai = don.TrangThai,
+
+                tongTienMon,
+                phiGiaoHang,
+                tongThanhToan = tongTienMon + phiGiaoHang,
+
+                phuongThucThanhToan = phuongThuc,
+
+                trangThaiThanhToan = don.ThanhToan.TrangThai,
+
+                canThanhToan = phuongThuc != "COD"
+            }
+        });
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> DanhSach()
+    {
+        var id = KhachHangId();
+        if (!id.HasValue) return Unauthorized(new { thanhCong = false, thongBao = "JWT không có mã khách hàng." });
+        var ds = await _db.DonHangs.AsNoTracking().Where(o => o.MaKhachHang == id.Value)
+            .OrderByDescending(o => o.NgayDat).ThenByDescending(o => o.MaDonHang)
+            .Select(o => new
+            {
+                maDonHang = o.MaDonHang, tenCuaHang = o.MaCuaHangNavigation.TenCuaHang,
+                ngayDat = o.NgayDat, trangThai = o.TrangThai,
+                tongTienMon = o.TongTienMon, phiGiaoHang = o.PhiGiaoHang,
+                tongThanhToan = o.TongThanhToan
+            }).Take(100).ToListAsync();
+        return Ok(new { thanhCong = true, duLieu = ds });
+    }
+
+    [HttpGet("{maDonHang:long}")]
+    public async Task<IActionResult> ChiTiet(long maDonHang)
+    {
+        var id = KhachHangId();
+        if (!id.HasValue) return Unauthorized(new { thanhCong = false, thongBao = "JWT không có mã khách hàng." });
+        var don = await _db.DonHangs.AsNoTracking()
+            .Include(o => o.MaCuaHangNavigation)
+            .Include(o => o.ChiTietDonHangs)
+            .Include(o => o.ThanhToan)
+            .FirstOrDefaultAsync(o => o.MaDonHang == maDonHang && o.MaKhachHang == id.Value);
+        if (don == null) return NotFound(new { thanhCong = false, thongBao = "Không tìm thấy đơn hàng của bạn." });
+        return Ok(new
+        {
+            thanhCong = true,
+            duLieu = new
+            {
+                maDonHang = don.MaDonHang, tenCuaHang = don.MaCuaHangNavigation.TenCuaHang,
+                tenNguoiNhan = don.TenNguoiNhan, soDienThoaiNhan = don.SoDienThoaiNhan,
+                diaChiGiao = don.DiaChiGiao, ghiChu = don.GhiChu,
+                ngayDat = don.NgayDat, trangThai = don.TrangThai,
+                tongTienMon = don.TongTienMon, phiGiaoHang = don.PhiGiaoHang,
+                tongThanhToan = don.TongThanhToan,
+                thanhToan = don.ThanhToan == null ? null : new
+                {
+                    phuongThuc = don.ThanhToan.PhuongThuc, trangThai = don.ThanhToan.TrangThai,
+                    soTien = don.ThanhToan.SoTien
+                },
+                chiTiet = don.ChiTietDonHangs.OrderBy(c => c.MaChiTietDon).Select(c => new
+                {
+                    maMonAn = c.MaMonAn, tenMonAn = c.TenMonKhiDat,
+                    soLuong = c.SoLuong, donGia = c.DonGia, thanhTien = c.ThanhTien,
+                    ghiChu = c.GhiChu
+                })
+            }
+        });
+    }
+}

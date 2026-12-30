@@ -1,0 +1,47 @@
+{
+  "project_info": {
+    "project_number": "931633250312",
+    "project_id": "foodgo-59b8b",
+    "storage_bucket": "foodgo-59b8b.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:931633250312:android:9749d70f2914e3b4d851bd",
+        "android_client_info": {
+          "package_name": "com.datdoan.dat_do_an_flutter"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "931633250312-js1uehcuv1r1qb2foppjeeekkdb48sis.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.datdoan.dat_do_an_flutter",
+            "certificate_hash": "06531245ffddf4050219ab75fbbc2f858df2e989"
+          }
+        },
+        {
+          "client_id": "931633250312-odfabaov15123qatja29hvvi56p1d1f1.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBLC-LXyYVi7uohrKC6IZnKbldyy8cnuR0"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "931633250312-odfabaov15123qatja29hvvi56p1d1f1.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
